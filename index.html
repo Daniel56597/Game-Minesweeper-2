@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Сапёр игра</title>
+  <style>
+    :root{
+      --bg:#071229; --card:#0b1220; --muted:#9fb0c8; --accent:#2a6fd6;
+      --glass: rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box}
+    body{font-family:Inter,Segoe UI,Roboto,Arial; background:linear-gradient(180deg,#071029 0%, #041a2b 100%); color:#e6eef8; margin:0; padding:14px}
+    .app{max-width:1150px;margin:0 auto}
+    header{display:flex;align-items:center;gap:12px}
+    .brand{font-weight:800;font-size:20px}
+    .topbar{margin-left:auto;display:flex;gap:8px;align-items:center}
+    .card{background:var(--card);padding:12px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,0.6)}
+    .layout{display:grid;grid-template-columns:380px 1fr;gap:12px;margin-top:12px}
+    .avatar{width:72px;height:72px;border-radius:10px;background:linear-gradient(135deg,#1e293b,#0ea5a9);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:28px;color:white}
+    .btn{background:var(--glass);border:1px solid rgba(255,255,255,0.04);padding:8px 10px;border-radius:8px;cursor:pointer}
+    .btn.primary{background:linear-gradient(90deg,var(--accent),#115eab);color:white}
+    .grid{display:grid;gap:4px}
+    .cell{width:36px;height:36px;border-radius:6px;background:linear-gradient(180deg,#e6eef82a,#e6eef814);display:flex;align-items:center;justify-content:center;cursor:pointer;font-weight:700;color:#032b4a;user-select:none}
+    .cell.revealed{background:linear-gradient(180deg,#e6eef8,#d3e7fa);cursor:default;color:#102a43}
+    .cell.mine{background:linear-gradient(180deg,#ffefef,#ffdede);color:#7f1d1d}
+    .shop-list{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+    .medal{display:flex;gap:8px;align-items:center;padding:8px;border-radius:8px;background:linear-gradient(180deg,#041726,#072432)}
+    .inv-item{display:flex;gap:8px;align-items:center;padding:6px;border-radius:8px;background:linear-gradient(180deg,#041726,#072432)}
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.6)}
+    .modal.show{display:flex}
+    .modal .box{width:820px;background:var(--card);padding:14px;border-radius:12px}
+    label{display:block;font-size:13px;color:var(--muted);margin-top:8px}
+    input[type="text"],input[type="number"],select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    .leaderboard{max-height:300px;overflow:auto}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+    @media(max-width:980px){ .layout{grid-template-columns:1fr} .shop-list{grid-template-columns:repeat(1,1fr)} .modal .box{width:95%} .grid{justify-content:center} }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">Сапёр</div>
+      <div class="topbar">
+        <div id="cashDisplay" style="font-weight:800">Cash: 0</div>
+        <button class="btn" id="openLoginBtn">Войти / Сменить ник</button>
+        <button class="btn" id="openAdminBtn">Админ</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <!-- LEFT -->
+      <div>
+        <div class="card" style="display:flex;gap:12px;align-items:center">
+          <div class="avatar" id="avatar">U</div>
+          <div style="flex:1">
+            <div style="display:flex;align-items:center;gap:8px">
+              <input id="usernameInput" placeholder="Ник игрока" style="background:transparent;border:none;color:inherit;font-weight:700;font-size:18px" />
+              <button class="btn primary" id="saveProfileBtn">Сохранить</button>
+            </div>
+            <div style="margin-top:8px;color:var(--muted)">Статус: <span id="verifiedText">—</span></div>
+            <div style="margin-top:8px;color:var(--muted)">Надето медалей: <span id="equippedCount">0</span>/4</div>
+            <div style="margin-top:8px;color:var(--muted)">Текущая надетая медаль(и): <span id="equippedList">—</span></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin:0 0 8px 0">Инвентарь</h3>
+          <div id="inventory" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin:0 0 8px 0">Админ-панель</h3>
+          <div style="color:var(--muted);font-size:13px;margin-bottom:8px">Чтобы увидеть кнопку управления — нажми <b>Админ</b> и введи пароль (в коде переменная <code>ADMIN_PASSWORD</code>).</div>
+          <div id="adminControls" style="display:none;gap:8px;flex-direction:column">
+            <label>Ник цели (кому выдавать)</label>
+            <input type="text" id="targetNick" placeholder="Игрок..." />
+            <label>Выдать Cash (положительное число)</label>
+            <div style="display:flex;gap:8px">
+              <input type="number" id="grantCash" value="100" />
+              <button class="btn" id="giveCashBtn">Выдать</button>
+            </div>
+
+            <label>Выдать медаль (ID)</label>
+            <div style="display:flex;gap:8px">
+              <select id="medalSelect"></select>
+              <button class="btn" id="giveMedalBtn">Выдать</button>
+            </div>
+
+            <label>Выдать / снять галочку (verified)</label>
+            <div style="display:flex;gap:8px">
+              <button class="btn" id="giveCheckBtn">Дать</button>
+              <button class="btn" id="removeCheckBtn">Убрать</button>
+            </div>
+
+            <label>Управление магазином</label>
+            <div style="display:flex;gap:8px">
+              <button class="btn" id="openEditShopBtn">Редактировать магазин</button>
+              <button class="btn" id="resetAllBtn">Сбросить все данные</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin:0 0 8px 0">Настройки</h3>
+          <label>Награда за победу (Cash)</label>
+          <input type="number" id="winReward" value="100" />
+          <label style="margin-top:8px">Пароль администратора (в коде): <span style="color:var(--muted)">изменяй переменную ADMIN_PASSWORD</span></label>
+        </div>
+      </div>
+
+      <!-- RIGHT -->
+      <div>
+        <div class="card" style="display:flex;gap:12px">
+          <div style="flex:1">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+              <div>Мины: <span id="minesCount">10</span></div>
+              <div>Время: <span id="timer">0</span> с</div>
+              <div id="status" style="margin-left:auto;color:var(--muted)">Готов</div>
+            </div>
+            <div id="grid" class="grid" style="display:grid;grid-template-columns:repeat(9,36px)"></div>
+            <div style="margin-top:8px;display:flex;gap:8px">
+              <button class="btn primary" id="newGame">Новая игра</button>
+              <button class="btn" id="autoSaveBtn">Сохранить профиль</button>
+            </div>
+          </div>
+
+          <div style="width:380px">
+            <div class="card" style="margin-bottom:12px">
+              <h3 style="margin:0 0 8px 0">Магазин медалей</h3>
+              <div id="shop" class="shop-list"></div>
+            </div>
+
+            <div class="card">
+              <h3 style="margin:0 0 8px 0">Таблица лидеров (локальная)</h3>
+              <div class="leaderboard" id="leaderboard"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer>Оффлайн-версия — данные хранятся в localStorage. Для многопользовательской онлайн-таблицы нужен сервер.</footer>
+  </div>
+
+  <!-- Modal: Edit Shop -->
+  <div class="modal" id="modal">
+    <div class="box">
+      <h3>Редактирование магазина</h3>
+      <div id="editList"></div>
+      <div style="margin-top:8px;display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn" id="closeModal">Закрыть</button>
+        <button class="btn primary" id="saveShop">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ========== Поменяй пароль тут ========== */
+const ADMIN_PASSWORD = "per82sik";
+/* ========================================= */
+
+/* === Начальные медали (можешь менять) === */
+const defaultMedals = [
+  {id:1,name:'Богач',price:1000,img:'https://via.placeholder.com/64?text=BG'},
+  {id:2,name:'Золото',price:700,img:'https://via.placeholder.com/64?text=G'},
+  {id:3,name:'Серебро',price:500,img:'https://via.placeholder.com/64?text=S'},
+  {id:4,name:'Бронза',price:300,img:'https://via.placeholder.com/64?text=B'},
+  {id:5,name:'Везунчик',price:250,img:'https://via.placeholder.com/64?text=VZ'},
+  {id:6,name:'Стратег',price:450,img:'https://via.placeholder.com/64?text=ST'},
+  {id:7,name:'Рекордсмен',price:800,img:'https://via.placeholder.com/64?text=R'},
+  {id:8,name:'Топ-10',price:600,img:'https://via.placeholder.com/64?text=T10'},
+  {id:9,name:'Мастер',price:900,img:'https://via.placeholder.com/64?text=M'},
+  {id:10,name:'Легенда',price:1200,img:'https://via.placeholder.com/64?text=L'}
+];
+/* ========================================= */
+
+/* ---- Storage helpers: структура localStorage ----
+ key: 'ms_players' -> { nick: {username, cash, inventory:[id], equipped:[id..max4], verified:boolean } }
+ key: 'ms_medals' -> array of medal objects
+ key: 'ms_settings' -> {winReward:100}
+--------------------------------------------------*/
+
+function loadPlayers(){
+  try{ const raw = localStorage.getItem('ms_players'); return raw ? JSON.parse(raw) : {}; } catch(e){ return {}; }
+}
+function savePlayers(p){ localStorage.setItem('ms_players', JSON.stringify(p)); }
+
+function loadMedals(){
+  try{ const raw = localStorage.getItem('ms_medals'); return raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(defaultMedals)); } catch(e){ return JSON.parse(JSON.stringify(defaultMedals)); }
+}
+function saveMedals(m){ localStorage.setItem('ms_medals', JSON.stringify(m)); }
+
+function loadSettings(){
+  try{ const raw = localStorage.getItem('ms_settings'); return raw ? JSON.parse(raw) : {winReward:100}; } catch(e){ return {winReward:100}; }
+}
+function saveSettings(s){ localStorage.setItem('ms_settings', JSON.stringify(s)); }
+
+/* ---- State ---- */
+let players = loadPlayers();
+let medals = loadMedals();
+let settings = loadSettings();
+let currentNick = null;
+let currentPlayer = null;
+
+/* ---- UI refs ---- */
+const gridEl = document.getElementById('grid');
+const minesCountEl = document.getElementById('minesCount');
+const cashDisplay = document.getElementById('cashDisplay');
+const usernameInput = document.getElementById('usernameInput');
+const avatarEl = document.getElementById('avatar');
+const inventoryEl = document.getElementById('inventory');
+const equippedListEl = document.getElementById('equippedList');
+const equippedCountEl = document.getElementById('equippedCount');
+const verifiedText = document.getElementById('verifiedText');
+const shopEl = document.getElementById('shop');
+const leaderboardEl = document.getElementById('leaderboard');
+const timerEl = document.getElementById('timer');
+const statusEl = document.getElementById('status');
+const winRewardInput = document.getElementById('winReward');
+const adminControlsEl = document.getElementById('adminControls');
+const medalSelect = document.getElementById('medalSelect');
+
+/* ---- Minesweeper vars ---- */
+let rows=9, cols=9, mines=10;
+let board=[], revealedCount=0, started=false, timer=0, timerInterval=null;
+
+/* ---- Initialize UI ---- */
+function initUI(){
+  usernameInput.addEventListener('change', saveProfileFromInput);
+  document.getElementById('saveProfileBtn').addEventListener('click', saveProfileFromInput);
+  document.getElementById('newGame').addEventListener('click', ()=>{ initBoard(); startTimer(); });
+  document.getElementById('openLoginBtn').addEventListener('click', openLoginPrompt);
+  document.getElementById('openAdminBtn').addEventListener('click', openAdminPrompt);
+  document.getElementById('autoSaveBtn').addEventListener('click', ()=>{ if(currentPlayer) savePlayers(players); alert('Профиль сохранён')});
+  document.getElementById('giveCashBtn')?.addEventListener('click', giveCashHandler);
+  document.getElementById('giveMedalBtn')?.addEventListener('click', giveMedalHandler);
+  document.getElementById('giveCheckBtn')?.addEventListener('click', giveCheckHandler);
+  document.getElementById('removeCheckBtn')?.addEventListener('click', removeCheckHandler);
+  document.getElementById('openEditShopBtn')?.addEventListener('click', openModal);
+  document.getElementById('resetAllBtn')?.addEventListener('click', resetAllData);
+  document.getElementById('closeModal').addEventListener('click', ()=>{ modal.classList.remove('show') });
+  document.getElementById('saveShop').addEventListener('click', saveShopEdits);
+  winRewardInput.addEventListener('change', ()=>{ settings.winReward = parseInt(winRewardInput.value) || 100; saveSettings(settings); });
+
+  // fill medalSelect
+  refreshMedalSelect();
+}
+
+/* ---- Player management ---- */
+function setCurrentNick(nick){
+  nick = (nick || '').trim();
+  if(!nick) return;
+  currentNick = nick;
+  if(!players[currentNick]){ // create new player
+    players[currentNick] = {username: currentNick, cash: 500, inventory: [], equipped: [], verified: false};
+    savePlayers(players);
+  }
+  currentPlayer = players[currentNick];
+  usernameInput.value = currentNick;
+  renderProfile();
+  renderShop();
+  renderInventory();
+  renderLeaderboard();
+}
+
+function saveProfileFromInput(){
+  const nick = usernameInput.value.trim();
+  if(!nick){ alert('Введите ник'); return; }
+  // if changed nick -> move data
+  if(currentNick && currentNick !== nick){
+    // rename: move object
+    players[nick] = players[currentNick];
+    players[nick].username = nick;
+    delete players[currentNick];
+    currentNick = nick;
+    currentPlayer = players[nick];
+  } else if(!currentNick){
+    setCurrentNick(nick);
+    return;
+  }
+  players[currentNick].username = nick;
+  savePlayers(players);
+  renderProfile();
+  renderLeaderboard();
+}
+
+/* ---- Render profile ---- */
+function renderProfile(){
+  if(!currentPlayer){ cashDisplay.textContent = 'Cash: —'; avatarEl.textContent='U'; verifiedText.textContent='—'; equippedListEl.textContent='—'; equippedCountEl.textContent='0'; return; }
+  cashDisplay.textContent = 'Cash: ' + currentPlayer.cash;
+  avatarEl.textContent = currentPlayer.username.charAt(0).toUpperCase();
+  verifiedText.textContent = currentPlayer.verified ? '✅' : '—';
+  equippedCountEl.textContent = currentPlayer.equipped.length;
+  if(currentPlayer.equipped.length === 0) equippedListEl.textContent = '—';
+  else {
+    // show up to 4 names
+    const names = currentPlayer.equipped.map(id => (medals.find(m=>m.id===id)||{}).name || ('#'+id));
+    equippedListEl.textContent = names.join(', ');
+  }
+}
+
+/* ---- Shop & Inventory ---- */
+function renderShop(){
+  shopEl.innerHTML = '';
+  medals.forEach(m=>{
+    const box = document.createElement('div'); box.className='medal';
+    const img = document.createElement('img'); img.src = m.img; img.width=48; img.height=48; img.style.borderRadius='8px';
+    const meta = document.createElement('div'); meta.style.flex='1';
+    meta.innerHTML = `<div style="font-weight:700">${m.name}</div><div style="color:var(--muted)">${m.price} Cash</div>`;
+    const btn = document.createElement('button'); btn.className='btn'; btn.textContent = 'Купить';
+    btn.addEventListener('click', ()=>{ buyMedal(m.id); });
+    box.appendChild(img); box.appendChild(meta); box.appendChild(btn);
+    shopEl.appendChild(box);
+  });
+  refreshMedalSelect();
+}
+
+function refreshMedalSelect(){
+  medalSelect.innerHTML = '';
+  medals.forEach(m=>{ const opt = document.createElement('option'); opt.value=m.id; opt.textContent = `${m.id} — ${m.name} (${m.price})`; medalSelect.appendChild(opt); });
+}
+
+function buyMedal(id){
+  if(!currentPlayer){ alert('Сначала введите ник'); return; }
+  const m = medals.find(x=>x.id===id);
+  if(!m){ alert('Медаль не найдена'); return; }
+  if(currentPlayer.inventory.includes(id)){ alert('Уже куплено'); return; }
+  if(currentPlayer.cash < m.price){ alert('Недостаточно Cash'); return; }
+  currentPlayer.cash -= m.price;
+  currentPlayer.inventory.push(id);
+  savePlayers(players);
+  renderProfile(); renderInventory(); renderShop(); renderLeaderboard();
+  alert('Куплено: ' + m.name);
+}
+
+function renderInventory(){
+  inventoryEl.innerHTML = '';
+  if(!currentPlayer) return;
+  currentPlayer.inventory.forEach(id=>{
+    const m = medals.find(x=>x.id===id) || {name:'#'+id,img:'https://via.placeholder.com/48'};
+    const el = document.createElement('div'); el.className='inv-item';
+    const img = document.createElement('img'); img.src=m.img; img.width=36; img.height=36; img.style.borderRadius='6px';
+    const nm = document.createElement('div'); nm.textContent = m.name;
+    const btn = document.createElement('button'); btn.className='btn';
+    btn.textContent = currentPlayer.equipped.includes(id) ? 'Снять' : 'Надеть';
+    btn.addEventListener('click', ()=>{
+      toggleEquip(id);
+    });
+    el.appendChild(img); el.appendChild(nm); el.appendChild(btn);
+    inventoryEl.appendChild(el);
+  });
+}
+
+function toggleEquip(id){
+  if(!currentPlayer) return;
+  const idx = currentPlayer.equipped.indexOf(id);
+  if(idx >= 0){
+    currentPlayer.equipped.splice(idx,1);
+  } else {
+    if(currentPlayer.equipped.length >= 4){ alert('Можно надеть максимум 4 медали'); return; }
+    currentPlayer.equipped.push(id);
+  }
+  savePlayers(players);
+  renderInventory(); renderProfile(); renderLeaderboard();
+}
+
+/* ---- Admin flows ---- */
+function openLoginPrompt(){
+  const nick = prompt('Введи ник (он же будет использоваться для сохранения):', currentNick || '');
+  if(nick) setCurrentNick(nick.trim());
+}
+
+function openAdminPrompt(){
+  const p = prompt('Пароль администратора:');
+  if(p === null) return;
+  if(p === ADMIN_PASSWORD){
+    adminControlsEl.style.display = 'flex';
+    // fill up admin control buttons
+    document.getElementById('giveCashBtn').addEventListener('click', giveCashHandler);
+    document.getElementById('giveMedalBtn').addEventListener('click', giveMedalHandler);
+    document.getElementById('giveCheckBtn').addEventListener('click', giveCheckHandler);
+    document.getElementById('removeCheckBtn').addEventListener('click', removeCheckHandler);
+    alert('Админ-панель открыта');
+  } else {
+    alert('Неверный пароль');
+  }
+}
+
+function giveCashHandler(){
+  const target = document.getElementById('targetNick').value.trim();
+  if(!target){ alert('Укажи ник цели'); return; }
+  const amount = parseInt(document.getElementById('grantCash').value) || 0;
+  if(amount === 0){ alert('Укажи ненулевое количество'); return; }
+  if(!players[target]){ players[target] = {username:target,cash:0,inventory:[],equipped:[],verified:false}; }
+  players[target].cash += Math.abs(amount);
+  savePlayers(players);
+  if(target === currentNick) renderProfile();
+  renderLeaderboard();
+  alert(`Выдано ${amount} Cash игроку ${target}`);
+}
+
+function giveMedalHandler(){
+  const target = document.getElementById('targetNick').value.trim();
+  const id = parseInt(medalSelect.value);
+  if(!target){ alert('Укажи ник цели'); return; }
+  if(!players[target]) players[target] = {username:target,cash:0,inventory:[],equipped:[],verified:false};
+  if(players[target].inventory.includes(id)){ alert('Уже есть такая медаль'); return; }
+  players[target].inventory.push(id);
+  savePlayers(players);
+  if(target === currentNick) renderInventory();
+  renderLeaderboard();
+  alert(`Медаль выдана игроку ${target}`);
+}
+
+function giveCheckHandler(){
+  const target = document.getElementById('targetNick').value.trim();
+  if(!target){ alert('Укажи ник цели'); return; }
+  if(!players[target]) players[target] = {username:target,cash:0,inventory:[],equipped:[],verified:false};
+  players[target].verified = true;
+  savePlayers(players);
+  if(target === currentNick) renderProfile();
+  renderLeaderboard();
+  alert(`Галочка (verified) выдана игроку ${target}`);
+}
+function removeCheckHandler(){
+  const target = document.getElementById('targetNick').value.trim();
+  if(!target || !players[target]){ alert('Игрок не найден'); return; }
+  players[target].verified = false;
+  savePlayers(players);
+  if(target === currentNick) renderProfile();
+  renderLeaderboard();
+  alert(`Галочка убрана у ${target}`);
+}
+
+function resetAllData(){
+  if(!confirm('Сбросить ВСЕ данные? Это удалит игроков и магазин (обратно не вернуть)')) return;
+  localStorage.removeItem('ms_players');
+  localStorage.removeItem('ms_medals');
+  localStorage.removeItem('ms_settings');
+  players = {}; medals = JSON.parse(JSON.stringify(defaultMedals)); settings = {winReward:100};
+  saveMedals(medals); saveSettings(settings); savePlayers(players);
+  currentNick = null; currentPlayer = null;
+  renderAll();
+  alert('Данные сброшены');
+}
+
+/* ---- Shop editing modal ---- */
+const modal = document.getElementById('modal');
+const editList = document.getElementById('editList');
+function openModal(){
+  // require admin
+  const p = prompt('Пароль администратора:');
+  if(p !== ADMIN_PASSWORD){ alert('Неверный пароль'); return; }
+  editList.innerHTML = '';
+  medals.forEach(m=>{
+    const row = document.createElement('div'); row.style.display='flex'; row.style.gap='8px'; row.style.alignItems='center'; row.style.marginTop='8px';
+    row.innerHTML = `<img src="${m.img}" style="width:64px;height:64px;border-radius:8px" />
+      <div style="flex:1">
+        <label>Название</label>
+        <input class="ename" type="text" value="${m.name}" />
+        <label>Цена</label>
+        <input class="eprice" type="number" value="${m.price}" />
+        <label>URL картинки</label>
+        <input class="eimg" type="text" value="${m.img}" />
+      </div>`;
+    row.dataset.id = m.id;
+    editList.appendChild(row);
+  });
+  modal.classList.add('show');
+}
+
+function saveShopEdits(){
+  const rows = editList.querySelectorAll('[data-id]');
+  rows.forEach(r=>{
+    const id = parseInt(r.dataset.id);
+    const name = r.querySelector('.ename').value;
+    const price = parseInt(r.querySelector('.eprice').value) || 0;
+    const img = r.querySelector('.eimg').value || 'https://via.placeholder.com/64';
+    const m = medals.find(x=>x.id===id);
+    if(m){ m.name = name; m.price = price; m.img = img; }
+  });
+  saveMedals(medals);
+  modal.classList.remove('show');
+  renderShop(); renderInventory(); renderLeaderboard();
+  alert('Магазин сохранён');
+}
+
+/* ---- Leaderboard ---- */
+function renderLeaderboard(){
+  // build array from players
+  const arr = Object.values(players);
+  arr.sort((a,b)=> (b.cash || 0) - (a.cash || 0));
+  leaderboardEl.innerHTML = '';
+  arr.forEach(p=>{
+    const row = document.createElement('div'); row.style.display='flex'; row.style.alignItems='center'; row.style.justifyContent='space-between'; row.style.padding='6px 4px'; row.style.borderBottom='1px solid rgba(255,255,255,0.02)';
+    const left = document.createElement('div'); left.style.display='flex'; left.style.alignItems='center'; left.style.gap='8px';
+    const av = document.createElement('div'); av.style.width='36px'; av.style.height='36px'; av.style.borderRadius='6px'; av.style.background='linear-gradient(135deg,#1e293b,#0ea5a9)'; av.style.display='flex'; av.style.alignItems='center'; av.style.justifyContent='center'; av.style.fontWeight='700'; av.textContent = (p.username||'?').charAt(0).toUpperCase();
+    const name = document.createElement('div'); name.style.fontWeight='700'; name.textContent = p.username;
+    const verified = document.createElement('div'); verified.style.marginLeft='6px'; verified.textContent = p.verified ? '✅' : '';
+    left.appendChild(av); left.appendChild(name); left.appendChild(verified);
+
+    // medals (up to 4)
+    const mblock = document.createElement('div'); mblock.style.display='flex'; mblock.style.gap='4px'; mblock.style.alignItems='center'; mblock.style.marginLeft='8px';
+    (p.equipped || []).slice(0,4).forEach(id=>{
+      const mm = medals.find(m=>m.id===id);
+      const im = document.createElement('img'); im.width=28; im.height=28; im.style.borderRadius='6px'; im.src = mm ? mm.img : 'https://via.placeholder.com/28';
+      mblock.appendChild(im);
+    });
+    left.appendChild(mblock);
+
+    const right = document.createElement('div'); right.style.textAlign='right';
+    const cash = document.createElement('div'); cash.style.fontWeight='800'; cash.textContent = (p.cash || 0) + ' 💰';
+    right.appendChild(cash);
+
+    row.appendChild(left);
+    row.appendChild(right);
+    leaderboardEl.appendChild(row);
+  });
+}
+
+/* ---- Minesweeper core ---- */
+function index(r,c){ return r*cols + c; }
+function neighbors(r,c){
+  const arr=[];
+  for(let dr=-1; dr<=1; dr++) for(let dc=-1; dc<=1; dc++){
+    if(dr===0 && dc===0) continue;
+    const nr=r+dr, nc=c+dc;
+    if(nr>=0 && nr<rows && nc>=0 && nc<cols) arr.push(index(nr,nc));
+  }
+  return arr;
+}
+
+function initBoard(){
+  board = []; revealedCount = 0; started=false; stopTimer(); timer=0; timerEl.textContent='0'; statusEl.textContent='Игра';
+  gridEl.innerHTML = '';
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const cell = {r,c,m:false,adj:0,rev:false,flag:false,el:null};
+      board.push(cell);
+    }
+  }
+  gridEl.style.gridTemplateColumns = `repeat(${cols},36px)`;
+  board.forEach((cell,i)=>{
+    const el = document.createElement('div'); el.className='cell'; el.dataset.i = i; el.textContent='';
+    cell.el = el;
+    el.addEventListener('click', ()=>{ if(!started){ placeMines(i); started=true; startTimer(); } revealCell(i); });
+    el.addEventListener('contextmenu', (ev)=>{ ev.preventDefault(); toggleFlag(i); });
+    gridEl.appendChild(el);
+  });
+}
+
+function placeMines(firstIndex){
+  const available = board.map((_,i)=>i).filter(i=>i!==firstIndex);
+  for(let k=0;k<mines;k++){
+    const pick = available.splice(Math.floor(Math.random()*available.length),1)[0];
+    board[pick].m = true;
+  }
+  board.forEach(cell=>{
+    if(!cell.m){ const n = neighbors(cell.r,cell.c); cell.adj = n.reduce((s,ni)=>s + (board[ni].m?1:0),0); } else cell.adj=0;
+  });
+}
+
+function revealCell(i){
+  const cell = board[i]; if(cell.rev || cell.flag) return;
+  cell.rev = true; revealedCount++; cell.el.classList.add('revealed');
+  if(cell.m){ cell.el.classList.add('mine'); revealAllMines(); gameOver(false); return; }
+  if(cell.adj>0) cell.el.textContent = cell.adj;
+  if(cell.adj === 0){
+    const n = neighbors(cell.r,cell.c);
+    n.forEach(ni=>{ if(!board[ni].rev) revealCell(ni); });
+  }
+  checkWin();
+}
+
+function toggleFlag(i){
+  const c = board[i]; if(c.rev) return; c.flag = !c.flag; c.el.textContent = c.flag ? '🚩' : '';
+}
+
+function revealAllMines(){
+  board.forEach(c=>{ if(c.m){ c.el.classList.add('revealed','mine'); c.el.textContent='💣' } });
+}
+
+function checkWin(){
+  if(revealedCount === rows*cols - mines) gameOver(true);
+}
+
+function gameOver(win){
+  stopTimer(); started=false;
+  if(win){
+    statusEl.textContent = 'Победа!';
+    const reward = parseInt(settings.winReward) || 100;
+    if(currentPlayer){ currentPlayer.cash = (currentPlayer.cash || 0) + reward; savePlayers(players); renderProfile(); renderLeaderboard(); alert('Победа! +'+ reward + ' Cash'); }
+  } else {
+    statusEl.textContent = 'Проигрыш';
+    alert('Проигрыш');
+  }
+}
+
+/* ---- Timer ---- */
+function startTimer(){ stopTimer(); timer = 0; timerEl.textContent='0'; timerInterval = setInterval(()=>{ timer++; timerEl.textContent = timer; },1000); }
+function stopTimer(){ if(timerInterval) clearInterval(timerInterval); timerInterval = null; }
+
+/* ---- Init everything ---- */
+function renderAll(){
+  renderProfile();
+  renderShop();
+  renderInventory();
+  renderLeaderboard();
+  winRewardInput.value = settings.winReward;
+}
+
+initUI();
+initBoard();
+renderAll();
+startTimer(); // optional auto start timer for first game
+
+</script>
+</body>
+</html>
